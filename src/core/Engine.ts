@@ -59,6 +59,10 @@ export class Engine {
   // Death/respawn
   private deathTimer = 0;
 
+  // Debug
+  private debugMode = false;
+  private debugHelpers: THREE.Object3D[] = [];
+
   constructor(private container: HTMLElement) {
     // Renderer
     this.renderer = new THREE.WebGLRenderer({
@@ -97,6 +101,7 @@ export class Engine {
     // Spawn on the street, facing the hotel sign
     this.player.controller.position.set(2, 0.1, 4);
     this.player.controller.facing = Math.PI; // Face toward -z (hotel)
+    this.player.spawnProtectionTimer = 5; // 5 seconds grace period at start
 
     // Camera
     this.camera = new ThirdPersonCamera(this.input, window.innerWidth / window.innerHeight);
@@ -115,8 +120,8 @@ export class Engine {
     // Memory fragment trail
     this.memoryTrail = new MemoryTrail(this.scene);
 
-    // Combat drones
-    this.droneManager = new DroneManager(this.scene);
+    // Combat drones (with line-of-sight against city geometry)
+    this.droneManager = new DroneManager(this.scene, this.city.hitTargets);
 
     // Weapon
     this.revolver = new Revolver(this.scene);
@@ -149,6 +154,9 @@ export class Engine {
     this.loadingElement = document.getElementById('loading')!;
     this.damageVignette = document.getElementById('damage-vignette')!;
     this.deathOverlay = document.getElementById('death-overlay')!;
+
+    // Log collider count for debugging
+    console.log(`[AGENT] Registered ${this.city.colliders.length} colliders`);
 
     // Events
     window.addEventListener('resize', () => this.onResize());
@@ -213,6 +221,16 @@ export class Engine {
     this.time.update();
     const dt = this.time.deltaTime;
     const elapsed = this.time.elapsed;
+
+    // Debug toggle (F3)
+    if (this.input.wasPressed('F3')) {
+      this.toggleDebugMode();
+    }
+
+    // Spawn protection timer
+    if (this.player.spawnProtectionTimer > 0) {
+      this.player.spawnProtectionTimer -= dt;
+    }
 
     // Handle death/respawn
     if (this.player.isDead) {
@@ -307,7 +325,7 @@ export class Engine {
 
     // Drone projectiles hitting player
     if (this.droneManager.checkDroneHitsPlayer(this.player.position)) {
-      if (this.player.takeDamage(15)) {
+      if (this.player.takeDamage(8)) {
         this.audio.play('hit', 1);
         this.camera.addShake(0.8);
         this.postFX.triggerGlitch(0.4, 3);
@@ -335,6 +353,13 @@ export class Engine {
 
     // HUD
     this.updateHUD();
+
+    // Update debug player box position
+    if (this.debugMode && this.debugHelpers.length > 0) {
+      const playerHelper = this.debugHelpers[this.debugHelpers.length - 1];
+      playerHelper.position.copy(this.player.position);
+      playerHelper.position.y += 0.9; // Center of player height
+    }
 
     // Render
     this.postFX.render();
@@ -393,10 +418,62 @@ export class Engine {
     fragment.dispose();
   }
 
+  private toggleDebugMode(): void {
+    this.debugMode = !this.debugMode;
+
+    if (this.debugMode) {
+      // Create wireframe boxes for all colliders
+      for (const box of this.city.colliders) {
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+
+        const geo = new THREE.BoxGeometry(size.x, size.y, size.z);
+        const edges = new THREE.EdgesGeometry(geo);
+        const line = new THREE.LineSegments(
+          edges,
+          new THREE.LineBasicMaterial({ color: 0x00ff00, depthTest: false }),
+        );
+        line.position.copy(center);
+        line.renderOrder = 999;
+        this.scene.add(line);
+        this.debugHelpers.push(line);
+        geo.dispose();
+      }
+
+      // Also show player collider
+      const playerBox = new THREE.BoxGeometry(0.6, 1.8, 0.6);
+      const playerEdges = new THREE.EdgesGeometry(playerBox);
+      const playerLine = new THREE.LineSegments(
+        playerEdges,
+        new THREE.LineBasicMaterial({ color: 0xffff00, depthTest: false }),
+      );
+      playerLine.renderOrder = 999;
+      this.scene.add(playerLine);
+      this.debugHelpers.push(playerLine);
+      playerBox.dispose();
+
+      this.noir.showTitleCard(`DEBUG: ${this.city.colliders.length} colliders visible`, 2);
+      console.log('[AGENT] Debug mode ON - green=world colliders, yellow=player');
+    } else {
+      for (const helper of this.debugHelpers) {
+        this.scene.remove(helper);
+        if (helper instanceof THREE.LineSegments) {
+          helper.geometry.dispose();
+          (helper.material as THREE.Material).dispose();
+        }
+      }
+      this.debugHelpers = [];
+      console.log('[AGENT] Debug mode OFF');
+    }
+  }
+
   private respawn(): void {
     this.player.health = this.player.maxHealth;
     this.player.controller.position.set(2, 0.1, 4);
     this.player.controller.velocity.set(0, 0, 0);
+    this.player.spawnProtectionTimer = 3; // 3 seconds of invulnerability
     this.deathTimer = 0;
     this.deathOverlay.style.opacity = '0';
     this.damageVignette.style.opacity = '0';
@@ -541,7 +618,7 @@ export class Engine {
       <div>MEMORIES: ${memoryProgress.collected}/${memoryProgress.total}</div>
       ${droneCount > 0 ? `<div style="color:#f44">HOSTILES: ${droneCount}</div>` : ''}
       ${fragmentHint}
-      <div style="opacity:0.5;margin-top:4px">WASD move | SHIFT run | SPACE jump x2 | Q/RMB aim toggle | LMB fire | R reload</div>
+      <div style="opacity:0.5;margin-top:4px">WASD move | SHIFT run | SPACE jump x2 | Q/RMB aim toggle | LMB fire | R reload | F3 debug</div>
     `;
   }
 

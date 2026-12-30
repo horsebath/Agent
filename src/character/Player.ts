@@ -20,6 +20,7 @@ export class Player {
   public maxHealth = 100;
   private damageCooldown = 0;
   private hitFlashTimer = 0;
+  public spawnProtectionTimer = 0;
 
   constructor(private input: Input) {
     this.controller = new CharacterController(input);
@@ -73,7 +74,7 @@ export class Player {
 
   /** Take damage. Returns true if damage was applied (not on cooldown). */
   takeDamage(amount: number): boolean {
-    if (this.damageCooldown > 0 || this.health <= 0) return false;
+    if (this.damageCooldown > 0 || this.health <= 0 || this.spawnProtectionTimer > 0) return false;
     this.health = Math.max(0, this.health - amount);
     this.damageCooldown = 0.5; // Brief invulnerability
     this.hitFlashTimer = 0.3;

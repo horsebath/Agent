@@ -23,9 +23,9 @@ export class CombatDrone {
   private gunBarrel!: THREE.Mesh;
 
   private attackCooldown = 0;
-  private attackRate = 1.5; // seconds between shots
-  private detectionRange = 20;
-  private attackRange = 15;
+  private attackRate = 2.5; // seconds between shots (slower = fairer)
+  private detectionRange = 18;
+  private attackRange = 14;
   private preferredDistance = 8;
 
   private staggerTimer = 0;
@@ -35,16 +35,39 @@ export class CombatDrone {
   public projectiles: { mesh: THREE.Mesh; velocity: THREE.Vector3; life: number }[] = [];
 
   private scene: THREE.Scene;
+  private losTargets: THREE.Object3D[] = [];
+  private raycaster = new THREE.Raycaster();
 
-  constructor(scene: THREE.Scene, position: THREE.Vector3) {
+  constructor(scene: THREE.Scene, position: THREE.Vector3, losTargets: THREE.Object3D[] = []) {
     this.scene = scene;
     this.position = position.clone();
     this.group = new THREE.Group();
     this.group.position.copy(position);
     this.hoverPhase = Math.random() * Math.PI * 2;
+    this.losTargets = losTargets;
 
     this.buildModel();
     scene.add(this.group);
+  }
+
+  /** Check if there's a clear line of sight to the player (no buildings blocking) */
+  private hasLineOfSight(playerPos: THREE.Vector3): boolean {
+    if (this.losTargets.length === 0) return true;
+
+    const origin = this.group.position.clone();
+    origin.y -= 0.15;
+    const target = playerPos.clone();
+    target.y += 0.9; // Aim at player center
+
+    const dir = new THREE.Vector3().subVectors(target, origin);
+    const dist = dir.length();
+    dir.normalize();
+
+    this.raycaster.set(origin, dir);
+    this.raycaster.far = dist - 0.5; // Stop just short of the player
+
+    const hits = this.raycaster.intersectObjects(this.losTargets, false);
+    return hits.length === 0;
   }
 
   private buildModel(): void {
@@ -193,6 +216,14 @@ export class CombatDrone {
       this.eyeLight.intensity = 2 + Math.sin(time * 10) * 1;
       this.group.lookAt(playerPos.x, this.group.position.y, playerPos.z);
 
+      // Check line of sight - if broken, go back to alert
+      const hasLOS = this.hasLineOfSight(playerPos);
+      if (!hasLOS) {
+        this.state = 'alert';
+        this.attackCooldown = 1; // Wait before re-engaging
+        return;
+      }
+
       // Maintain preferred distance - strafe
       const desiredPos = playerPos.clone().add(
         toPlayer.clone().multiplyScalar(-this.preferredDistance)
@@ -212,7 +243,7 @@ export class CombatDrone {
 
       this.group.position.y = hoverY;
 
-      // Shoot
+      // Shoot (only with line of sight)
       this.attackCooldown -= dt;
       if (this.attackCooldown <= 0 && distToPlayer < this.attackRange) {
         this.attackCooldown = this.attackRate;
@@ -363,10 +394,12 @@ export class CombatDrone {
 export class DroneManager {
   public drones: CombatDrone[] = [];
   private scene: THREE.Scene;
+  private losTargets: THREE.Object3D[] = [];
   private spawnTriggers: { position: THREE.Vector3; triggered: boolean; dronePositions: THREE.Vector3[] }[] = [];
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, losTargets: THREE.Object3D[] = []) {
     this.scene = scene;
+    this.losTargets = losTargets;
     this.setupEncounters();
   }
 
@@ -378,7 +411,6 @@ export class DroneManager {
         triggered: false,
         dronePositions: [
           new THREE.Vector3(10, 4, 0),
-          new THREE.Vector3(2, 5, 2),
         ],
       },
       {
@@ -387,7 +419,6 @@ export class DroneManager {
         dronePositions: [
           new THREE.Vector3(-5, 3, 5),
           new THREE.Vector3(5, 4, 5),
-          new THREE.Vector3(0, 6, 8),
         ],
       },
       {
@@ -396,8 +427,6 @@ export class DroneManager {
         dronePositions: [
           new THREE.Vector3(-10, 4, -2),
           new THREE.Vector3(-2, 5, -8),
-          new THREE.Vector3(-8, 3, -10),
-          new THREE.Vector3(0, 4, -5),
         ],
       },
     ];
@@ -421,7 +450,7 @@ export class DroneManager {
         trigger.triggered = true;
         newSpawns = true;
         for (const pos of trigger.dronePositions) {
-          this.drones.push(new CombatDrone(this.scene, pos));
+          this.drones.push(new CombatDrone(this.scene, pos, this.losTargets));
         }
       }
     }
