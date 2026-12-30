@@ -45,11 +45,9 @@ export class CityBlock {
     this.group.add(ground);
     this.hitTargets.push(ground);
 
-    // Ground collider
-    this.colliders.push(new THREE.Box3(
-      new THREE.Vector3(-100, -1, -100),
-      new THREE.Vector3(100, 0, 100),
-    ));
+    // Ground collider is handled by the controller's y<=0 plane check.
+    // Do NOT add a Box3 for the ground — it would intersect the player AABB
+    // on X/Z axes and teleport them to the world edge.
   }
 
   private buildBuildings(): void {
