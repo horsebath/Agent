@@ -37,12 +37,29 @@
       color: #0ff; font-family: 'Courier New', monospace;
       font-size: 14px; letter-spacing: 4px; z-index: 100;
     }
+    #damage-vignette {
+      position: fixed; inset: 0; pointer-events: none; z-index: 8;
+      background: radialgradient(ellipse at center, transparent 40%, rgba(255,0,0,0.3) 100%);
+      opacity: 0; transition: opacity 0.1s;
+    }
+    #death-overlay {
+      position: fixed; inset: 0; pointer-events: none; z-index: 30;
+      background: #000; opacity: 0; transition: opacity 1s;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #death-overlay span {
+      color: #f44; font-family: 'Courier New', monospace;
+      font-size: 24px; letter-spacing: 8px;
+      text-shadow: 0 0 20px #f00;
+    }
   </style>
 </head>
 <body>
   <div id="app"></div>
   <div id="title">AGENT</div>
   <div id="hud"></div>
+  <div id="damage-vignette"></div>
+  <div id="death-overlay"><span>FLATLINE</span></div>
   <div id="loading">INITIALIZING NEURAL LATTICE...</div>
   <script type="module" src="/src/main.ts"></script>
 </body>

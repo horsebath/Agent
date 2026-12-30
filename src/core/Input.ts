@@ -1,6 +1,8 @@
 export class Input {
   private keys: Map<string, boolean> = new Map();
+  private keysPressed: Set<string> = new Set(); // Edge-triggered: true only on the frame the key went down
   private mouseButtons: Map<number, boolean> = new Map();
+  private mouseButtonsPressed: Set<number> = new Set(); // Edge-triggered mouse
   private mouseDelta = { x: 0, y: 0 };
   private mousePos = { x: 0, y: 0 };
   private wheelDelta = 0;
@@ -12,12 +14,18 @@ export class Input {
 
   private bindEvents(): void {
     window.addEventListener('keydown', (e) => {
+      if (!this.keys.get(e.code)) {
+        this.keysPressed.add(e.code);
+      }
       this.keys.set(e.code, true);
     });
     window.addEventListener('keyup', (e) => {
       this.keys.set(e.code, false);
     });
     window.addEventListener('mousedown', (e) => {
+      if (!this.mouseButtons.get(e.button)) {
+        this.mouseButtonsPressed.add(e.button);
+      }
       this.mouseButtons.set(e.button, true);
     });
     window.addEventListener('mouseup', (e) => {
@@ -50,8 +58,24 @@ export class Input {
     return this.keys.get(code) ?? false;
   }
 
+  /** True only on the frame the key was first pressed */
+  wasPressed(code: string): boolean {
+    return this.keysPressed.has(code);
+  }
+
   isMouseDown(button: number): boolean {
     return this.mouseButtons.get(button) ?? false;
+  }
+
+  /** True only on the frame the mouse button was first pressed */
+  wasMousePressed(button: number): boolean {
+    return this.mouseButtonsPressed.has(button);
+  }
+
+  /** Call at end of each frame to clear edge-triggered states */
+  endFrame(): void {
+    this.keysPressed.clear();
+    this.mouseButtonsPressed.clear();
   }
 
   consumeMouseDelta(): { x: number; y: number } {

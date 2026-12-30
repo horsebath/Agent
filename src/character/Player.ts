@@ -15,6 +15,12 @@ export class Player {
   private aimTarget = new THREE.Vector3();
   private isAiming = false;
 
+  // Health
+  public health = 100;
+  public maxHealth = 100;
+  private damageCooldown = 0;
+  private hitFlashTimer = 0;
+
   constructor(private input: Input) {
     this.controller = new CharacterController(input);
     this.rig = new ProceduralRig();
@@ -34,8 +40,14 @@ export class Player {
     this.group.position.copy(this.controller.position);
     this.group.rotation.y = this.controller.facing;
 
-    // Aiming (right mouse button)
-    this.isAiming = this.input.isMouseDown(2);
+    // Toggle aim: RMB click OR Q key (trackpad-friendly)
+    if (this.input.wasMousePressed(2) || this.input.wasPressed('KeyQ')) {
+      this.isAiming = !this.isAiming;
+    }
+
+    // Damage cooldown
+    this.damageCooldown = Math.max(0, this.damageCooldown - dt);
+    this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
 
     // Update rig visuals
     const state = this.controller.getState();
@@ -57,6 +69,23 @@ export class Player {
     } else {
       this.rig.releaseRightArm();
     }
+  }
+
+  /** Take damage. Returns true if damage was applied (not on cooldown). */
+  takeDamage(amount: number): boolean {
+    if (this.damageCooldown > 0 || this.health <= 0) return false;
+    this.health = Math.max(0, this.health - amount);
+    this.damageCooldown = 0.5; // Brief invulnerability
+    this.hitFlashTimer = 0.3;
+    return true;
+  }
+
+  get isDead(): boolean {
+    return this.health <= 0;
+  }
+
+  get isHitFlashing(): boolean {
+    return this.hitFlashTimer > 0;
   }
 
   get position(): THREE.Vector3 {
